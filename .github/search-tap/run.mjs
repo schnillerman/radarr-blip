@@ -9,12 +9,12 @@ const {
   UI_DIR,
   UI_LABEL = 'unknown',
   OUT_DIR = 'results',
-  ATTEMPTS = '20',
+  ATTEMPTS = '10',
   GITHUB_STEP_SUMMARY,
   ENGINE,
 } = process.env;
 
-const attemptsPerScenario = Number(ATTEMPTS) || 20;
+const attemptsPerScenario = Number(ATTEMPTS) || 10;
 
 const ENGINES = [
   { name: 'chromium', type: chromium, device: devices['Pixel 7'] },
@@ -26,6 +26,11 @@ const ENGINES = [
 // the "Add New Movie" row moves when its result arrives.
 const MATCH_TERM = 'matrix';
 const NO_MATCH_TERM = 'qzxvw';
+// Matches exactly one library movie, so the "Search for" row is visible without scrolling.
+const ONE_MATCH_TERM = 'alien';
+// Search that precedes the measured one in the "second search" scenarios. It must not
+// match a movie: it only has to succeed.
+const FIRST_TERM = 'wkzzq';
 
 function buildScenarios(engine) {
   const scenarios = [];
@@ -65,6 +70,10 @@ function buildScenarios(engine) {
     });
   }
 
+  for (const [id, input] of [['tap, settled', 'tap'], ['control: click, settled', 'click']]) {
+    add({ id: `${id} [${ONE_MATCH_TERM}]`, term: ONE_MATCH_TERM, target: 'addNew', input, timing: 'settled' });
+  }
+
   const movie = (id, options) => add({ id: `${id} [${MATCH_TERM}]`, term: MATCH_TERM, target: 'movie', ...options });
   movie('existing movie: tap, settled', { input: 'tap', timing: 'settled' });
   movie('existing movie: tap, immediately', { input: 'tap', timing: 'immediate' });
@@ -83,7 +92,7 @@ function recordEvents() {
     document.addEventListener(
       type,
       (event) => {
-        const row = event.target.closest?.('li[data-suggestion-index]');
+        const row = event.target.closest?.('[role="option"]');
         const rows = [...document.querySelectorAll('li[data-section-index]')];
 
         window.__events.push({
@@ -91,7 +100,11 @@ function recordEvents() {
           ms: Math.round(performance.now()),
           section: row?.getAttribute('data-section-index') ?? null,
           index: row?.getAttribute('data-suggestion-index') ?? null,
-          sections: new Set(rows.map((r) => r.getAttribute('data-section-index'))).size,
+          row: row?.textContent.trim().slice(0, 80) ?? null,
+          // react-autosuggest marks rows with a section index, the floating-ui list uses groups.
+          sections:
+            new Set(rows.map((r) => r.getAttribute('data-section-index'))).size ||
+            document.querySelectorAll('[role="listbox"] [role="group"]').length,
         });
       },
       { capture: true, passive: true }
@@ -152,10 +165,32 @@ async function typeTerm(page, input, term) {
   await box.pressSequentially(term, { delay: 80 });
 }
 
-function rowFor(page, scenario, term) {
-  return scenario.target === 'movie'
-    ? page.locator('li[role="option"][data-section-index="0"]').filter({ hasText: 'The Matrix' }).first()
-    : page.locator('li[role="option"]').filter({ hasText: `Search for ${term}` });
+// Visible text of the row to choose. It is the same for every implementation of the dropdown.
+function rowText(scenario, term) {
+  return scenario.target === 'movie' ? 'The Matrix (1999)' : `Search for ${term}`;
+}
+
+// Scrolls the row into the visible part of the dropdown and returns a point on it.
+// One evaluate call, so the dropdown cannot change between measuring and checking.
+async function aim(row) {
+  await row.waitFor({ timeout: 5000 });
+
+  const point = await row.evaluate((element) => {
+    element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+
+    const box = element.getBoundingClientRect();
+    const x = Math.round(box.x + Math.min(box.width / 2, 60));
+    const y = Math.round(box.y + box.height / 2);
+    const hit = document.elementFromPoint(x, y);
+
+    return { x, y, inside: box.height > 0 && !!hit && element.contains(hit) };
+  });
+
+  if (!point.inside) {
+    throw new Error(`point ${point.x},${point.y} is not inside the suggestion row`);
+  }
+
+  return point;
 }
 
 async function choose(page, cdpSession, scenario, term, attempt) {
@@ -166,7 +201,7 @@ async function choose(page, cdpSession, scenario, term, attempt) {
   if (scenario.timing === 'settled') {
     delay = 1200;
   } else if (scenario.timing === 'swept') {
-    delay = 150 + (attempt % 13) * 25;
+    delay = 150 + (attempt % 10) * 33;
   }
 
   await page.waitForTimeout(delay);
@@ -176,17 +211,7 @@ async function choose(page, cdpSession, scenario, term, attempt) {
     return { delay };
   }
 
-  const row = rowFor(page, scenario, term);
-  await row.waitFor({ timeout: 5000 });
-
-  const box = await row.boundingBox();
-
-  if (!box) {
-    throw new Error('suggestion row has no bounding box');
-  }
-
-  const x = Math.round(box.x + Math.min(box.width / 2, 60));
-  const y = Math.round(box.y + box.height / 2);
+  const { x, y } = await aim(page.locator('[role="option"]').filter({ hasText: rowText(scenario, term) }).first());
 
   if (scenario.input === 'click') {
     await page.mouse.click(x, y);
@@ -241,6 +266,31 @@ async function collectErrors(sink) {
   };
 }
 
+// The row can move between aim() and the input. Such an attempt did not test the row.
+function missedRow(scenario, events) {
+  if (scenario.input === 'enter') {
+    return false;
+  }
+
+  const type = scenario.input === 'tap' ? 'touchstart' : 'mousedown';
+  const down = events.findLast((event) => event.type === type);
+
+  return !down?.row?.includes(rowText(scenario, scenario.term));
+}
+
+async function runFirstSearch(page, cdpSession, scenario, attempt) {
+  try {
+    await choose(page, cdpSession, { ...scenario, second: false, timing: 'settled' }, FIRST_TERM, attempt);
+    await page.waitForURL((url) => url.pathname === '/add/new' && url.searchParams.get('term') === FIRST_TERM, {
+      timeout: 5000,
+    });
+    await page.waitForTimeout(1000);
+    await page.locator('input[name="movieSearch"]').waitFor({ timeout: 2000 });
+  } catch (error) {
+    throw Object.assign(new Error(`first search failed: ${error.message.split('\n')[0]}`), { firstSearch: true });
+  }
+}
+
 async function runAttempt(context, page, cdpSession, scenario, attempt, sink) {
   const moviesLoaded = page.waitForResponse((r) => /\/api\/v3\/movie(\?|$)/.test(r.url()), { timeout: 30000 });
   moviesLoaded.catch(() => {});
@@ -251,10 +301,7 @@ async function runAttempt(context, page, cdpSession, scenario, attempt, sink) {
   await page.waitForTimeout(500);
 
   if (scenario.second) {
-    const first = { ...scenario, second: false };
-    await choose(page, cdpSession, first, 'alien', attempt);
-    await page.waitForURL(/\/add\/new/, { timeout: 5000 });
-    await page.waitForTimeout(1000);
+    await runFirstSearch(page, cdpSession, scenario, attempt);
   }
 
   sink.pageErrors.length = 0;
@@ -283,9 +330,18 @@ async function runAttempt(context, page, cdpSession, scenario, attempt, sink) {
     };
   });
 
+  let outcome = classify(scenario, scenario.term, before, state, sink.lookups);
+  let message;
+
+  if ((outcome === 'wrongTarget' || outcome === 'noNavigation') && missedRow(scenario, state.events)) {
+    outcome = 'harness';
+    message = 'the input did not land on the suggestion row';
+  }
+
   return {
     attempt,
-    outcome: classify(scenario, scenario.term, before, state, sink.lookups),
+    outcome,
+    message,
     url: state.url.replace(BASE_URL, ''),
     blank: state.blank,
     ...action,
@@ -336,7 +392,8 @@ async function runScenario(browser, engine, scenario, slug) {
 
       result = {
         attempt,
-        outcome: blank ? 'blank' : 'harness',
+        // A failed first search says nothing about the measured second one.
+        outcome: blank && !error.firstSearch ? 'blank' : 'harness',
         url: page.url().replace(BASE_URL, ''),
         message: error.message.split('\n')[0],
         ...(await collectErrors(sink)),

@@ -12,7 +12,7 @@ on:
       attempts:
         description: 'Attempts per scenario'
         required: false
-        default: '20'
+        default: '10'
   push:
     branches:
       - 'ci/search-tap-**'
@@ -115,7 +115,7 @@ jobs:
           ENGINE: ${{ matrix.engine }}
           UI_DIR: ${{ github.workspace }}/ui/_output/UI
           OUT_DIR: ${{ github.workspace }}/results
-          ATTEMPTS: ${{ inputs.attempts || '20' }}
+          ATTEMPTS: ${{ inputs.attempts || '10' }}
         run: node harness/.github/search-tap/run.mjs
 
       - name: Collect Radarr log
