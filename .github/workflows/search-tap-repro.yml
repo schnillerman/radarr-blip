@@ -1,0 +1,133 @@
+# Measures whether choosing a header search suggestion can leave a blank page.
+# The harness comes from the branch that runs the workflow, the UI from each ref under test.
+name: Search tap repro
+
+on:
+  workflow_dispatch:
+    inputs:
+      refs:
+        description: 'Refs whose frontend is measured, space or comma separated (empty: refs.txt)'
+        required: false
+        default: ''
+      attempts:
+        description: 'Attempts per scenario'
+        required: false
+        default: '20'
+  push:
+    branches:
+      - 'ci/search-tap-**'
+
+permissions:
+  contents: read
+
+jobs:
+  refs:
+    runs-on: ubuntu-latest
+    outputs:
+      refs: ${{ steps.list.outputs.refs }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: list
+        env:
+          REFS: ${{ inputs.refs }}
+        run: |
+          if [ -z "$REFS" ]; then
+            REFS=$(grep -v '^[[:space:]]*#' .github/search-tap/refs.txt)
+          fi
+          json=$(printf '%s' "$REFS" | tr ', ' '\n\n' | jq -R -s -c 'split("\n") | map(select(length > 0))')
+          echo "refs=$json" >> "$GITHUB_OUTPUT"
+
+  measure:
+    needs: refs
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ${{ fromJSON(needs.refs.outputs.refs) }}
+        engine: [chromium, webkit]
+    env:
+      BASE_URL: http://localhost:7878
+      IMAGE: lscr.io/linuxserver/radarr:nightly
+    steps:
+      - name: Check out harness
+        uses: actions/checkout@v7
+        with:
+          path: harness
+          persist-credentials: false
+
+      - name: Check out ref under test
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+          path: ui
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+
+      - name: Build frontend
+        working-directory: ui
+        env:
+          REF: ${{ matrix.ref }}
+        run: |
+          ./build.sh --frontend
+          test -f _output/UI/index.html
+          echo "UI_LABEL=$REF @ $(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
+
+      - name: Start Radarr with the built UI
+        run: |
+          API_KEY=$(openssl rand -hex 16)
+          echo "API_KEY=$API_KEY" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/movies" "$RUNNER_TEMP/config"
+          docker run -d --name radarr -p 127.0.0.1:7878:7878 \
+            -e PUID="$(id -u)" -e PGID="$(id -g)" \
+            -e RADARR__AUTH__METHOD=External \
+            -e RADARR__AUTH__APIKEY="$API_KEY" \
+            -e RADARR__LOG__ANALYTICSENABLED=False \
+            -v "$RUNNER_TEMP/config:/config" \
+            -v "$RUNNER_TEMP/movies:/movies" \
+            -v "$GITHUB_WORKSPACE/ui/_output/UI:/app/radarr/bin/UI" \
+            "$IMAGE"
+          for i in $(seq 1 60); do
+            curl -fsS "$BASE_URL/ping" > /dev/null 2>&1 && break
+            sleep 3
+          done
+          curl -fsS "$BASE_URL/ping"
+          # The served page must reference the bundle that was just built.
+          bundle=$(grep -oE 'index-[0-9a-f]+\.js' ui/_output/UI/index.html | head -1)
+          curl -fsS "$BASE_URL/" | grep -F "$bundle"
+
+      - name: Seed library
+        run: node harness/.github/search-tap/seed.mjs
+
+      - name: Install browsers
+        working-directory: harness/.github/search-tap
+        run: |
+          npm install --no-package-lock --no-audit --no-fund
+          npx playwright install --with-deps ${{ matrix.engine }}
+
+      - name: Measure
+        env:
+          ENGINE: ${{ matrix.engine }}
+          UI_DIR: ${{ github.workspace }}/ui/_output/UI
+          OUT_DIR: ${{ github.workspace }}/results
+          ATTEMPTS: ${{ inputs.attempts || '20' }}
+        run: node harness/.github/search-tap/run.mjs
+
+      - name: Collect Radarr log
+        if: always()
+        run: |
+          mkdir -p results
+          docker logs radarr > results/radarr.log 2>&1 || true
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: search-tap-${{ matrix.engine }}-${{ strategy.job-index }}
+          path: results
+          retention-days: 14

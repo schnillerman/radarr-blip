@@ -1,0 +1,3 @@
+# Git refs whose frontend is measured on push, one per line.
+# A manual run can override this list with the "refs" input.
+develop
