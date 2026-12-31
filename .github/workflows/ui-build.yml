@@ -1,0 +1,29 @@
+# Builds the frontend of the fix branch and keeps it as an artifact for a manual test.
+name: UI build
+
+on:
+  push:
+    branches:
+      - ci/ui-build
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: fix/search-tap-stable-section
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+      - run: ./build.sh --frontend && test -f _output/UI/index.html
+      - uses: actions/upload-artifact@v7
+        with:
+          name: radarr-ui
+          path: _output/UI
+          retention-days: 14
