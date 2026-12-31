@@ -1,17 +1,25 @@
+import {
+  useFloating,
+  useInteractions,
+  useListNavigation,
+  useRole,
+} from '@floating-ui/react';
+import classNames from 'classnames';
 import { push } from 'connected-react-router';
 import { ExtendedKeyboardEvent } from 'mousetrap';
 import React, {
-  FormEvent,
+  ChangeEvent,
   KeyboardEvent,
-  SyntheticEvent,
+  MouseEvent,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
 } from 'react';
-import Autosuggest from 'react-autosuggest';
 import { useDispatch, useSelector } from 'react-redux';
+import { Link } from 'react-router-dom';
 import { createSelector } from 'reselect';
 import { useDebouncedCallback } from 'use-debounce';
 import { Tag } from 'App/State/TagsAppState';
@@ -69,6 +77,10 @@ interface Section {
   title: string;
   loading?: boolean;
   suggestions: MovieSuggestion[] | AddNewMovieSuggestion[];
+}
+
+function isModifiedClick(event: MouseEvent) {
+  return event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 }
 
 function createUnoptimizedSelector() {
@@ -129,16 +141,38 @@ function MovieSearchInput() {
   const movies = useSelector(createMoviesSelector());
   const dispatch = useDispatch();
   const { bindShortcut, unbindShortcut } = useKeyboardShortcuts();
+  const sectionId = useId();
 
   const [value, setValue] = useState('');
   const [requestLoading, setRequestLoading] = useState(false);
   const [suggestions, setSuggestions] = useState<MovieSuggestion[]>([]);
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
 
-  const autosuggestRef = useRef<Autosuggest>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<Array<HTMLElement | null>>([]);
   const worker = useRef<Worker | null>(null);
   const isLoading = useRef(false);
   const requestValue = useRef<string | null>(null);
+
+  const isOpen = value.trim().length > 0;
+
+  const { refs, context } = useFloating({
+    open: isOpen,
+  });
+
+  const listNavigation = useListNavigation(context, {
+    listRef,
+    activeIndex,
+    virtual: true,
+    loop: true,
+    onNavigate: setActiveIndex,
+  });
+
+  const role = useRole(context, { role: 'combobox' });
+
+  const { getReferenceProps, getFloatingProps, getItemProps } = useInteractions(
+    [listNavigation, role]
+  );
 
   const suggestionGroups = useMemo(() => {
     const result: Section[] = [];
@@ -164,6 +198,10 @@ function MovieSearchInput() {
     return result;
   }, [suggestions, value]);
 
+  const addNewPath = `${window.Radarr.urlBase}/add/new?term=${encodeURIComponent(
+    value
+  )}`;
+
   const handleSuggestionsReceived = useCallback(
     (message: { data: { value: string; suggestions: MovieSuggestion[] } }) => {
       const { value, suggestions } = message.data;
@@ -173,12 +211,14 @@ function MovieSearchInput() {
         setRequestLoading(false);
       } else if (value === requestValue.current) {
         setSuggestions(suggestions);
+        setActiveIndex(null);
         requestValue.current = null;
         setRequestLoading(false);
         isLoading.current = false;
         // setLoading(false);
       } else {
         setSuggestions(suggestions);
+        setActiveIndex(null);
         setRequestLoading(true);
 
         worker.current?.postMessage({ value: requestValue.current });
@@ -203,6 +243,7 @@ function MovieSearchInput() {
   const reset = useCallback(() => {
     setValue('');
     setSuggestions([]);
+    setActiveIndex(null);
     // setLoading(false);
     isLoading.current = false;
   }, []);
@@ -212,66 +253,22 @@ function MovieSearchInput() {
     inputRef.current?.focus();
   }, []);
 
-  const getSectionSuggestions = useCallback((section: Section) => {
-    return section.suggestions;
-  }, []);
-
-  const renderSectionTitle = useCallback((section: Section) => {
-    return (
-      <div className={styles.sectionTitle}>
-        {section.title}
-
-        {section.loading && (
-          <LoadingIndicator
-            className={styles.loading}
-            rippleClassName={styles.ripple}
-            size={20}
-          />
-        )}
-      </div>
-    );
-  }, []);
-
-  const getSuggestionValue = useCallback(({ title }: { title: string }) => {
-    return title;
-  }, []);
-
-  const renderSuggestion = useCallback(
-    (
-      item: AddNewMovieSuggestion | MovieSuggestion,
-      { query }: { query: string }
-    ) => {
-      if ('type' in item) {
-        return (
-          <div className={styles.addNewMovieSuggestion}>
-            {translate('SearchForQuery', { query })}
-          </div>
-        );
-      }
-
-      return <MovieSearchResult {...item.item} match={item.matches[0]} />;
-    },
-    []
-  );
-
   const handleChange = useCallback(
-    (
-      _event: FormEvent<HTMLElement>,
-      {
-        newValue,
-        method,
-      }: {
-        newValue: string;
-        method: 'down' | 'up' | 'escape' | 'enter' | 'click' | 'type';
-      }
-    ) => {
-      if (method === 'up' || method === 'down') {
-        return;
-      }
+    (event: ChangeEvent<HTMLInputElement>) => {
+      const newValue = event.target.value;
 
       setValue(newValue);
+      setActiveIndex(null);
+
+      if (newValue.trim().length) {
+        isLoading.current = true;
+        requestSuggestions(newValue);
+      } else {
+        setSuggestions([]);
+        isLoading.current = false;
+      }
     },
-    []
+    [requestSuggestions]
   );
 
   const handleKeyDown = useCallback(
@@ -289,19 +286,8 @@ function MovieSearchInput() {
         return;
       }
 
-      if (!autosuggestRef.current) {
-        return;
-      }
-
-      const { highlightedSectionIndex, highlightedSuggestionIndex } =
-        autosuggestRef.current.state;
-
-      if (!suggestions.length || highlightedSectionIndex) {
-        dispatch(
-          push(
-            `${window.Radarr.urlBase}/add/new?term=${encodeURIComponent(value)}`
-          )
-        );
+      if (!suggestions.length || activeIndex === suggestions.length) {
+        dispatch(push(addNewPath));
 
         inputRef.current?.blur();
         reset();
@@ -313,9 +299,7 @@ function MovieSearchInput() {
       // otherwise go to the selected movie.
 
       const selectedSuggestion =
-        highlightedSuggestionIndex == null
-          ? suggestions[0]
-          : suggestions[highlightedSuggestionIndex];
+        activeIndex == null ? suggestions[0] : suggestions[activeIndex];
 
       dispatch(
         push(
@@ -326,69 +310,37 @@ function MovieSearchInput() {
       inputRef.current?.blur();
       reset();
     },
-    [value, suggestions, dispatch, reset]
+    [activeIndex, addNewPath, suggestions, dispatch, reset]
   );
 
   const handleBlur = useCallback(() => {
     reset();
   }, [reset]);
 
-  const handleSuggestionsFetchRequested = useCallback(
-    ({ value }: { value: string }) => {
-      isLoading.current = true;
-
-      requestSuggestions(value);
-    },
-    [requestSuggestions]
-  );
-
-  const handleSuggestionsClearRequested = useCallback(() => {
-    setSuggestions([]);
-    isLoading.current = false;
+  // Keeps the input focused, so the dropdown stays open until the click.
+  const handleDropdownMouseDown = useCallback((event: MouseEvent) => {
+    event.preventDefault();
   }, []);
 
-  const handleSuggestionSelected = useCallback(
-    (
-      _event: SyntheticEvent,
-      { suggestion }: { suggestion: MovieSuggestion | AddNewMovieSuggestion }
-    ) => {
-      if ('type' in suggestion) {
-        dispatch(
-          push(
-            `${window.Radarr.urlBase}/add/new?term=${encodeURIComponent(value)}`
-          )
-        );
-      } else {
-        setValue('');
-        dispatch(
-          push(`${window.Radarr.urlBase}/movie/${suggestion.item.titleSlug}`)
-        );
+  const handleSuggestionClick = useCallback(
+    (event: MouseEvent) => {
+      if (isModifiedClick(event)) {
+        return;
       }
+
+      inputRef.current?.blur();
+      reset();
     },
-    [value, dispatch]
+    [reset]
   );
 
-  const inputProps = {
-    ref: inputRef,
-    className: styles.input,
-    name: 'movieSearch',
-    value,
-    placeholder: translate('Search'),
-    autoComplete: 'off',
-    spellCheck: false,
-    onChange: handleChange,
-    onKeyDown: handleKeyDown,
-    onBlur: handleBlur,
-  };
-
-  const theme = {
-    container: styles.container,
-    containerOpen: styles.containerOpen,
-    suggestionsContainer: styles.movieContainer,
-    suggestionsList: styles.list,
-    suggestion: styles.listItem,
-    suggestionHighlighted: styles.highlighted,
-  };
+  const setInputRef = useCallback(
+    (node: HTMLInputElement | null) => {
+      inputRef.current = node;
+      refs.setReference(node);
+    },
+    [refs]
+  );
 
   useEffect(() => {
     worker.current = new Worker(new URL('./fuse.worker.ts', import.meta.url));
@@ -432,25 +384,111 @@ function MovieSearchInput() {
     };
   }, [bindShortcut, unbindShortcut, focusInput]);
 
+  let itemIndex = 0;
+
   return (
     <div className={styles.wrapper}>
       <Icon name={icons.SEARCH} />
 
-      <Autosuggest
-        ref={autosuggestRef}
-        inputProps={inputProps}
-        theme={theme}
-        focusInputOnSuggestionClick={false}
-        multiSection={true}
-        suggestions={suggestionGroups}
-        getSectionSuggestions={getSectionSuggestions}
-        renderSectionTitle={renderSectionTitle}
-        getSuggestionValue={getSuggestionValue}
-        renderSuggestion={renderSuggestion}
-        onSuggestionSelected={handleSuggestionSelected}
-        onSuggestionsFetchRequested={handleSuggestionsFetchRequested}
-        onSuggestionsClearRequested={handleSuggestionsClearRequested}
-      />
+      <div
+        className={classNames(
+          styles.container,
+          isOpen && styles.containerOpen
+        )}
+      >
+        <input
+          {...getReferenceProps({
+            ref: setInputRef,
+            className: styles.input,
+            type: 'text',
+            name: 'movieSearch',
+            value,
+            placeholder: translate('Search'),
+            autoComplete: 'off',
+            spellCheck: false,
+            onChange: handleChange,
+            onKeyDown: handleKeyDown,
+            onBlur: handleBlur,
+          })}
+        />
+
+        {isOpen ? (
+          <div
+            {...getFloatingProps({
+              ref: refs.setFloating,
+              className: styles.movieContainer,
+              onMouseDown: handleDropdownMouseDown,
+            })}
+          >
+            <div className={styles.list}>
+              {suggestionGroups.map((section, sectionIndex) => {
+                const titleId = `${sectionId}-${sectionIndex}`;
+
+                return (
+                  <div
+                    key={section.title}
+                    role="group"
+                    aria-labelledby={titleId}
+                  >
+                    <div id={titleId} className={styles.sectionTitle}>
+                      {section.title}
+
+                      {section.loading && (
+                        <LoadingIndicator
+                          className={styles.loading}
+                          rippleClassName={styles.ripple}
+                          size={20}
+                        />
+                      )}
+                    </div>
+
+                    {section.suggestions.map((item) => {
+                      const index = itemIndex++;
+                      const isActive = index === activeIndex;
+                      const isAddNew = 'type' in item;
+
+                      return (
+                        <Link
+                          key={isAddNew ? ADD_NEW_TYPE : item.item.titleSlug}
+                          {...getItemProps({
+                            ref: (node: HTMLAnchorElement | null) => {
+                              listRef.current[index] = node;
+                            },
+                            active: isActive,
+                            selected: isActive,
+                          })}
+                          className={classNames(
+                            styles.listItem,
+                            isActive && styles.highlighted
+                          )}
+                          to={
+                            isAddNew
+                              ? addNewPath
+                              : `${window.Radarr.urlBase}/movie/${item.item.titleSlug}`
+                          }
+                          tabIndex={-1}
+                          onClick={handleSuggestionClick}
+                        >
+                          {isAddNew ? (
+                            <div className={styles.addNewMovieSuggestion}>
+                              {translate('SearchForQuery', { query: value })}
+                            </div>
+                          ) : (
+                            <MovieSearchResult
+                              {...item.item}
+                              match={item.matches[0]}
+                            />
+                          )}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }
