@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [pr/color-scheme, pr/search-icon-width, fix/search-tap-stable-section]
+        ref: [test/search-tap-title]
     steps:
       - uses: actions/checkout@v7
         with:
