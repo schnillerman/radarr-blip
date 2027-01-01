@@ -4,7 +4,10 @@ Issues and pull requests of this fork that relate to [Radarr/Radarr](https://red
 
 ## Offered to upstream
 
-None.
+| Upstream | Title | Upstream state | Fork issues | Fork PRs | Release |
+| --- | --- | --- | --- | --- | --- |
+| [PR 12331](https://redirect.github.com/Radarr/Radarr/pull/12331) | New: Declare the color scheme of the active theme | open | [#7](https://github.com/schnillerman/radarr-blip/issues/7) | [#8](https://github.com/schnillerman/radarr-blip/pull/8) | — |
+| [PR 12330](https://redirect.github.com/Radarr/Radarr/pull/12330) | Fixed: Blank page when tapping a header search suggestion | open | — | [#2](https://github.com/schnillerman/radarr-blip/pull/2) | — |
 
 ## Taken over from upstream
 
