@@ -118,6 +118,11 @@ jobs:
           ATTEMPTS: ${{ inputs.attempts || '10' }}
         run: node harness/.github/search-tap/run.mjs
 
+      - name: Check the section title
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: node harness/.github/search-tap/title.mjs
+
       - name: Collect Radarr log
         if: always()
         run: |

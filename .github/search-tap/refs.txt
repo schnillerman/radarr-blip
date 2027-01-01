@@ -1,6 +1,1 @@
-# Git refs whose frontend is measured on push, one per line.
-# A manual run can override this list with the "refs" input.
-develop
-fix/search-tap-guard
-fix/search-tap-stable-section
-fix/search-tap-floating-ui
+test/search-tap-title
