@@ -12,6 +12,10 @@ permissions:
 jobs:
   shot:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [late, early]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -27,6 +31,7 @@ jobs:
           node-version: '24.x'
       - name: Build frontend
         run: |
+          python3 harness/.github/search-icon/variant.py ${{ matrix.variant }}
           ./build.sh --frontend
           test -f _output/UI/index.html
       - name: Start Radarr with the built UI
@@ -59,6 +64,6 @@ jobs:
           DR_DIR="$PWD/dr" xvfb-run -a node darkreader.mjs
       - uses: actions/upload-artifact@v7
         with:
-          name: dark-reader
+          name: dark-reader-${{ matrix.variant }}
           path: harness/.github/search-icon/results-dr
           retention-days: 14
