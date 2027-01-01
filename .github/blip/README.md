@@ -3,7 +3,8 @@
 Phones can show a blank page after tapping "Search for ..." in the header search. This folder holds the fix and what is
 needed to ship it on top of the official linuxserver image. Only the web UI differs from that image.
 
-- `search-tap.patch`: the fix, made against the upstream release v7.1.2.11103.
+- `search-tap.patch`: all fixes of the web UI (the search tap fix, the width of the search icon box on Add New and
+  the `color-scheme` declaration of the theme), made against the upstream release v7.1.2.11103.
 - `Dockerfile`: `lscr.io/linuxserver/radarr` of the same release with `/app/radarr/bin/UI` replaced.
 - [`../workflows/blip-image.yml`](../workflows/blip-image.yml): daily and on demand. It takes the latest linuxserver
   release, applies the patch to the matching upstream tag, builds the UI and the amd64 image, runs a smoke test and
