@@ -1,5 +1,51 @@
+diff --git a/frontend/src/AddMovie/AddNewMovie/AddNewMovie.css b/frontend/src/AddMovie/AddNewMovie/AddNewMovie.css
+index bed30c9b6..5ba1a1504 100644
+--- a/frontend/src/AddMovie/AddNewMovie/AddNewMovie.css
++++ b/frontend/src/AddMovie/AddNewMovie/AddNewMovie.css
+@@ -4,6 +4,7 @@
+ }
+ 
+ .searchIconContainer {
++  flex: 0 0 58px;
+   width: 58px;
+   height: 46px;
+   border: 1px solid var(--inputBorderColor);
+diff --git a/frontend/src/App/ApplyTheme.tsx b/frontend/src/App/ApplyTheme.tsx
+index 911f65bd9..df145505d 100644
+--- a/frontend/src/App/ApplyTheme.tsx
++++ b/frontend/src/App/ApplyTheme.tsx
+@@ -1,9 +1,14 @@
+ import { useCallback, useEffect } from 'react';
++import { useSelector } from 'react-redux';
++import AppState from 'App/State/AppState';
+ import useTheme from 'Helpers/Hooks/useTheme';
+ import themes from 'Styles/Themes';
+ 
+ function ApplyTheme() {
+   const theme = useTheme();
++  const selectedTheme =
++    useSelector((state: AppState) => state.settings.ui.item.theme) ??
++    window.Radarr.theme;
+ 
+   const updateCSSVariables = useCallback(() => {
+     Object.entries(themes[theme]).forEach(([key, value]) => {
+@@ -16,6 +21,14 @@ function ApplyTheme() {
+     updateCSSVariables();
+   }, [updateCSSVariables, theme]);
+ 
++  useEffect(() => {
++    document.documentElement.style.colorScheme = theme;
++    document
++      .querySelector('meta[name="color-scheme"]')
++      ?.setAttribute('content', theme);
++    window.localStorage.setItem('colorSchemeTheme', selectedTheme);
++  }, [theme, selectedTheme]);
++
+   return null;
+ }
+ 
 diff --git a/frontend/src/Components/Page/Header/MovieSearchInput.tsx b/frontend/src/Components/Page/Header/MovieSearchInput.tsx
-index 8419bcc0e8603ecdba58e852722d5d141a33ab90..e4b7fc5f6d2c035321d47ec248e5eb9aeea4f74f 100644
+index 8419bcc0e..e4b7fc5f6 100644
 --- a/frontend/src/Components/Page/Header/MovieSearchInput.tsx
 +++ b/frontend/src/Components/Page/Header/MovieSearchInput.tsx
 @@ -140,13 +140,14 @@ function MovieSearchInput() {
@@ -24,15 +70,37 @@ index 8419bcc0e8603ecdba58e852722d5d141a33ab90..e4b7fc5f6d2c035321d47ec248e5eb9a
  
      result.push({
        title: translate('AddNewMovie'),
-diff --git a/frontend/src/AddMovie/AddNewMovie/AddNewMovie.css b/frontend/src/AddMovie/AddNewMovie/AddNewMovie.css
-index bed30c9b6..5ba1a1504 100644
---- a/frontend/src/AddMovie/AddNewMovie/AddNewMovie.css
-+++ b/frontend/src/AddMovie/AddNewMovie/AddNewMovie.css
-@@ -4,6 +4,7 @@
- }
+diff --git a/frontend/src/index.ejs b/frontend/src/index.ejs
+index d0467ec8a..e60556cb2 100644
+--- a/frontend/src/index.ejs
++++ b/frontend/src/index.ejs
+@@ -81,6 +81,29 @@
+         }
+       }
+     </style>
++    <!--
++      Declares the color scheme before the application renders: browsers and dark mode
++      extensions look at it early. ApplyTheme keeps it in step with the selected theme.
++    -->
++    <script>
++      (function () {
++        var scheme = null;
++        try {
++          scheme = window.localStorage.getItem('colorSchemeTheme');
++        } catch (e) {}
++        if (scheme !== 'dark' && scheme !== 'light') {
++          scheme = window.matchMedia('(prefers-color-scheme: dark)').matches
++            ? 'dark'
++            : 'light';
++        }
++        // added with its value already set, there is no undeclared state to observe
++        var meta = document.createElement('meta');
++        meta.name = 'color-scheme';
++        meta.content = scheme;
++        document.head.appendChild(meta);
++        document.documentElement.style.colorScheme = scheme;
++      })();
++    </script>
+   </head>
  
- .searchIconContainer {
-+  flex: 0 0 58px;
-   width: 58px;
-   height: 46px;
-   border: 1px solid var(--inputBorderColor);
+   <body>
