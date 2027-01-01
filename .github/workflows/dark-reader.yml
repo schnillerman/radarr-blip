@@ -53,6 +53,9 @@ jobs:
           echo "$url"
           curl -fsSL -o dr.zip "$url"
           unzip -q dr.zip -d dr
+          mkdir -p control && echo '<!doctype html><body style="background:#fff;color:#000;height:600px"><p>control</p></body>' > control/index.html
+          python3 -m http.server 7879 -d control > /dev/null 2>&1 &
+          sleep 2
           DR_DIR="$PWD/dr" xvfb-run -a node darkreader.mjs
       - uses: actions/upload-artifact@v7
         with:

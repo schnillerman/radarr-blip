@@ -14,15 +14,24 @@ for (const [detect, scheme] of [[false, 'dark'], [true, 'dark'], [true, 'light']
   });
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
   await new Promise((r) => setTimeout(r, 5000));
-  await worker.evaluate(async (value) => {
-    const patch = { detectDarkTheme: value, syncSettings: false };
-    await chrome.storage.sync.set(patch);
-    await chrome.storage.local.set(patch);
-    chrome.runtime.reload();
-  }, detect).catch(() => {});
-  await new Promise((r) => setTimeout(r, 8000));
-  const stored = await (context.serviceWorkers().at(-1)
-    ?.evaluate(() => chrome.storage.local.get(['detectDarkTheme', 'enabled'])).catch(() => null));
+  // Change the setting the way the popup does, without reloading the extension.
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${new URL(worker.url()).host}/ui/popup/index.html`);
+  await popup.evaluate((value) => chrome.runtime.sendMessage(
+    { type: 'ui-bg-change-settings', data: { detectDarkTheme: value, enabled: true } }), detect);
+  await new Promise((r) => setTimeout(r, 2000));
+  const stored = await popup.evaluate(async () => ({
+    local: await chrome.storage.local.get(['detectDarkTheme', 'enabled']),
+    sync: await chrome.storage.sync.get(['detectDarkTheme', 'enabled']),
+  }));
+  // Control: a plain white page must be changed, otherwise the extension is not active.
+  const control = await context.newPage();
+  await control.goto('http://localhost:7879/');
+  await control.waitForTimeout(4000);
+  const active = await control.evaluate(() => document.querySelectorAll('style.darkreader').length);
+  report.push({ detect, scheme, controlStyles: active });
+  await control.close();
+  await popup.close();
   for (let load = 1; load <= 3; load++) {
     const page = await context.newPage();
     await page.goto('http://localhost:7878/add/new', { waitUntil: 'networkidle' });
