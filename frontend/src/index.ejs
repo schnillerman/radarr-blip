@@ -81,14 +81,10 @@
         }
       }
     </style>
-  </head>
-
-  <body>
     <!--
       Declares the color scheme before the application renders: browsers and dark mode
       extensions look at it early. ApplyTheme keeps it in step with the selected theme.
     -->
-    <meta name="color-scheme" content="light dark" />
     <script>
       (function () {
         var scheme = null;
@@ -100,10 +96,17 @@
             ? 'dark'
             : 'light';
         }
-        document.querySelector('meta[name="color-scheme"]').content = scheme;
+        // added with its value already set, there is no undeclared state to observe
+        var meta = document.createElement('meta');
+        meta.name = 'color-scheme';
+        meta.content = scheme;
+        document.head.appendChild(meta);
         document.documentElement.style.colorScheme = scheme;
       })();
     </script>
+  </head>
+
+  <body>
     <div id="portal-root"></div>
     <div id="root" class="root"></div>
     <% for (key in htmlWebpackPlugin.files.js) { %><script type="text/javascript" src="<%= htmlWebpackPlugin.files.js[key] %>" data-no-hash></script><% } %>
