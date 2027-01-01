@@ -4,6 +4,7 @@
 }
 
 .searchIconContainer {
+  flex: 0 0 58px;
   width: 58px;
   height: 46px;
   border: 1px solid var(--inputBorderColor);
