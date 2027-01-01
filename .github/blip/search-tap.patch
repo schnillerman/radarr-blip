@@ -1,0 +1,26 @@
+diff --git a/frontend/src/Components/Page/Header/MovieSearchInput.tsx b/frontend/src/Components/Page/Header/MovieSearchInput.tsx
+index 8419bcc0e8603ecdba58e852722d5d141a33ab90..e4b7fc5f6d2c035321d47ec248e5eb9aeea4f74f 100644
+--- a/frontend/src/Components/Page/Header/MovieSearchInput.tsx
++++ b/frontend/src/Components/Page/Header/MovieSearchInput.tsx
+@@ -140,13 +140,14 @@ function MovieSearchInput() {
+   const suggestionGroups = useMemo(() => {
+     const result: Section[] = [];
+ 
+-    if (suggestions.length || isLoading.current) {
+-      result.push({
+-        title: translate('ExistingMovies'),
+-        loading: isLoading.current,
+-        suggestions,
+-      });
+-    }
++    // Always keep this section so "Add New Movie" stays at index 1.
++    // react-autosuggest does not render a section without suggestions, but it
++    // may still look up an index it stored before the suggestions changed.
++    result.push({
++      title: translate('ExistingMovies'),
++      loading: isLoading.current,
++      suggestions,
++    });
+ 
+     result.push({
+       title: translate('AddNewMovie'),
