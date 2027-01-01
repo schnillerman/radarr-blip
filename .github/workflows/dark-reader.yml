@@ -1,11 +1,10 @@
 # Screenshots of the Add New search bar, to reproduce and verify the search icon outline.
-name: Search icon screenshots
+name: Dark Reader check
 
 on:
   push:
     branches:
-      - 'ci/search-icon-**'
-      - 'fix/search-icon-**'
+      - ci/dark-reader
 
 permissions:
   contents: read
@@ -20,7 +19,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v7
         with:
-          ref: ci/search-icon-shot
+          ref: ci/dark-reader
           path: harness
           persist-credentials: false
       - uses: actions/setup-node@v7
@@ -50,9 +49,13 @@ jobs:
         run: |
           npm install --no-package-lock --no-audit --no-fund
           npx playwright install --with-deps chromium
-          node shot.mjs
+          url=$(curl -fsS https://api.github.com/repos/darkreader/darkreader/releases/latest | jq -r '[.assets[].browser_download_url | select(test("chrome-mv3.*zip$"))][0]')
+          echo "$url"
+          curl -fsSL -o dr.zip "$url"
+          unzip -q dr.zip -d dr
+          DR_DIR="$PWD/dr" xvfb-run -a node darkreader.mjs
       - uses: actions/upload-artifact@v7
         with:
-          name: search-icon
-          path: harness/.github/search-icon/results
+          name: dark-reader
+          path: harness/.github/search-icon/results-dr
           retention-days: 14
