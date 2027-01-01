@@ -1,0 +1,58 @@
+# Screenshots of the Add New search bar, to reproduce and verify the search icon outline.
+name: Search icon screenshots
+
+on:
+  push:
+    branches:
+      - 'ci/search-icon-**'
+      - 'fix/search-icon-**'
+
+permissions:
+  contents: read
+
+jobs:
+  shot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: ci/search-icon-shot
+          path: harness
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+      - name: Build frontend
+        run: |
+          ./build.sh --frontend
+          test -f _output/UI/index.html
+      - name: Start Radarr with the built UI
+        run: |
+          mkdir -p "$RUNNER_TEMP/config"
+          docker run -d --name radarr -p 127.0.0.1:7878:7878 \
+            -e PUID="$(id -u)" -e PGID="$(id -g)" \
+            -e RADARR__AUTH__METHOD=External \
+            -e RADARR__LOG__ANALYTICSENABLED=False \
+            -v "$RUNNER_TEMP/config:/config" \
+            -v "$PWD/_output/UI:/app/radarr/bin/UI" \
+            lscr.io/linuxserver/radarr:nightly
+          for i in $(seq 1 60); do
+            curl -fsS http://localhost:7878/ping > /dev/null 2>&1 && break
+            sleep 3
+          done
+          curl -fsS http://localhost:7878/ping
+      - name: Take screenshots
+        working-directory: harness/.github/search-icon
+        run: |
+          npm install --no-package-lock --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          node shot.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: search-icon
+          path: harness/.github/search-icon/results
+          retention-days: 14
