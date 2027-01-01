@@ -45,7 +45,7 @@ index 911f65bd9..df145505d 100644
  }
  
 diff --git a/frontend/src/Components/Page/Header/MovieSearchInput.tsx b/frontend/src/Components/Page/Header/MovieSearchInput.tsx
-index 8419bcc0e..e4b7fc5f6 100644
+index 8419bcc0e..63e2bd840 100644
 --- a/frontend/src/Components/Page/Header/MovieSearchInput.tsx
 +++ b/frontend/src/Components/Page/Header/MovieSearchInput.tsx
 @@ -140,13 +140,14 @@ function MovieSearchInput() {
@@ -59,9 +59,9 @@ index 8419bcc0e..e4b7fc5f6 100644
 -        suggestions,
 -      });
 -    }
-+    // Always keep this section so "Add New Movie" stays at index 1.
-+    // react-autosuggest does not render a section without suggestions, but it
-+    // may still look up an index it stored before the suggestions changed.
++    // Always keep this section so "Add New Movie" stays at index 1:
++    // react-autosuggest may look up an index it stored before the suggestions
++    // changed. renderSectionTitle hides the title while the section is empty.
 +    result.push({
 +      title: translate('ExistingMovies'),
 +      loading: isLoading.current,
@@ -70,6 +70,17 @@ index 8419bcc0e..e4b7fc5f6 100644
  
      result.push({
        title: translate('AddNewMovie'),
+@@ -214,6 +215,10 @@ function MovieSearchInput() {
+   }, []);
+ 
+   const renderSectionTitle = useCallback((section: Section) => {
++    if (!section.loading && !section.suggestions.length) {
++      return null;
++    }
++
+     return (
+       <div className={styles.sectionTitle}>
+         {section.title}
 diff --git a/frontend/src/index.ejs b/frontend/src/index.ejs
 index d0467ec8a..e60556cb2 100644
 --- a/frontend/src/index.ejs
