@@ -71,18 +71,17 @@ index 8419bcc0e..e4b7fc5f6 100644
      result.push({
        title: translate('AddNewMovie'),
 diff --git a/frontend/src/index.ejs b/frontend/src/index.ejs
-index d0467ec8a..1876a6b31 100644
+index d0467ec8a..e60556cb2 100644
 --- a/frontend/src/index.ejs
 +++ b/frontend/src/index.ejs
-@@ -84,6 +84,26 @@
-   </head>
- 
-   <body>
+@@ -81,6 +81,29 @@
+         }
+       }
+     </style>
 +    <!--
 +      Declares the color scheme before the application renders: browsers and dark mode
 +      extensions look at it early. ApplyTheme keeps it in step with the selected theme.
 +    -->
-+    <meta name="color-scheme" content="light dark" />
 +    <script>
 +      (function () {
 +        var scheme = null;
@@ -94,10 +93,14 @@ index d0467ec8a..1876a6b31 100644
 +            ? 'dark'
 +            : 'light';
 +        }
-+        document.querySelector('meta[name="color-scheme"]').content = scheme;
++        // added with its value already set, there is no undeclared state to observe
++        var meta = document.createElement('meta');
++        meta.name = 'color-scheme';
++        meta.content = scheme;
++        document.head.appendChild(meta);
 +        document.documentElement.style.colorScheme = scheme;
 +      })();
 +    </script>
-     <div id="portal-root"></div>
-     <div id="root" class="root"></div>
-     <% for (key in htmlWebpackPlugin.files.js) { %><script type="text/javascript" src="<%= htmlWebpackPlugin.files.js[key] %>" data-no-hash></script><% } %>
+   </head>
+ 
+   <body>
