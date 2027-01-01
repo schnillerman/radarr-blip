@@ -1,0 +1,27 @@
+# Frontend lint of the branches that are meant for upstream.
+name: Lint upstream branches
+on:
+  push:
+    branches:
+      - ci/lint-upstream
+permissions:
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [pr/color-scheme, pr/search-icon-width, fix/search-tap-stable-section]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+      - run: corepack enable && yarn install --frozen-lockfile --network-timeout 120000
+      - run: yarn lint
+      - run: yarn stylelint-linux
+      - run: ./build.sh --frontend
