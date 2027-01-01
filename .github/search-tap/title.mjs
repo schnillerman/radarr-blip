@@ -15,8 +15,8 @@ for (const [term, expected] of [['qzxvw', 0], ['matrix', 1]]) {
   await box.pressSequentially(term, { delay: 80 });
   await page.waitForTimeout(3000);
   const rows = await page.locator('[role="option"]').count();
-  const titles = await page.getByText('Existing Movies', { exact: true }).count();
-  console.log(`${ENGINE} "${term}": ${rows} rows, ${titles} "Existing Movies" title(s), expected ${expected}`);
+  const titles = await page.getByText('Existing Movie(s)', { exact: true }).count();
+  console.log(`${ENGINE} "${term}": ${rows} rows, ${titles} "Existing Movie(s)" title(s), expected ${expected}`);
   failed ||= titles !== expected || rows === 0;
 }
 
