@@ -84,6 +84,26 @@
   </head>
 
   <body>
+    <!--
+      Declares the color scheme before the application renders: browsers and dark mode
+      extensions look at it early. ApplyTheme keeps it in step with the selected theme.
+    -->
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      (function () {
+        var scheme = null;
+        try {
+          scheme = window.localStorage.getItem('colorSchemeTheme');
+        } catch (e) {}
+        if (scheme !== 'dark' && scheme !== 'light') {
+          scheme = window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.querySelector('meta[name="color-scheme"]').content = scheme;
+        document.documentElement.style.colorScheme = scheme;
+      })();
+    </script>
     <div id="portal-root"></div>
     <div id="root" class="root"></div>
     <% for (key in htmlWebpackPlugin.files.js) { %><script type="text/javascript" src="<%= htmlWebpackPlugin.files.js[key] %>" data-no-hash></script><% } %>
