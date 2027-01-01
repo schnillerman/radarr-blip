@@ -24,3 +24,15 @@ index 8419bcc0e8603ecdba58e852722d5d141a33ab90..e4b7fc5f6d2c035321d47ec248e5eb9a
  
      result.push({
        title: translate('AddNewMovie'),
+diff --git a/frontend/src/AddMovie/AddNewMovie/AddNewMovie.css b/frontend/src/AddMovie/AddNewMovie/AddNewMovie.css
+index bed30c9b6..5ba1a1504 100644
+--- a/frontend/src/AddMovie/AddNewMovie/AddNewMovie.css
++++ b/frontend/src/AddMovie/AddNewMovie/AddNewMovie.css
+@@ -4,6 +4,7 @@
+ }
+ 
+ .searchIconContainer {
++  flex: 0 0 58px;
+   width: 58px;
+   height: 46px;
+   border: 1px solid var(--inputBorderColor);
